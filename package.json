@@ -22,20 +22,20 @@
     "test:browser:input": "pnpm --dir packages/r3f-interactive-flow exec vitest run --config vitest.browser.config.ts"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3",
+    "@changesets/cli": "^3.1.0",
     "@react-three/fiber": "^9.8.2",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitest/browser-playwright": "4.1.11",
-    "eslint": "^10.14.0",
-    "playwright": "1.64.1",
-    "prettier": "^3.9.10",
+    "eslint": "^10.16.0",
+    "playwright": "1.65.1",
+    "prettier": "^3.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.1",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^4.1.11"
   }
 }
