@@ -434,6 +434,19 @@ Mount input hooks from a client-side input layer under `FlowProvider`, outside t
 
 Use the existing `lock`, `unlock`, provider transition cooldown, and input hook cooldown options to prevent repeated accidental phase changes. Provider transition cooldown starts after the accepted transition completes, runs for the full configured duration after completion, and applies globally to manual controls and all input hooks. Hook-local cooldown starts only after that hook produces an accepted input navigation and remains separate. Input hooks respect active positive-duration transitions, locks, phase boundaries, and cooldowns; they drive the same `next` and `prev` controls rather than bypassing flow state. There is no `lockDuringTransition` option in the current v2 API. A transition duration of `0` is supported as immediate: `progress` settles at `1`, `isTransitioning` is `false`, and any provider cooldown starts immediately after that synchronous completion.
 
+### Composing with your own code
+
+The existing API also covers these cases with ordinary application code:
+
+- **Custom input sources:** subscribe in an Effect, list the commands you call as dependencies, and stop calling them on unmount.
+- **Several lock owners:** `lock()` and `unlock()` set one provider-wide boolean and are not counted, so let one component own the lock.
+- **Lifecycle side effects:** observe `phase`, `isTransitioning`, and `isCoolingDown` in Effects. React may combine updates, so this is not an event stream.
+- **`frameloop="demand"`:** `useFlowFrame` reads the flow when R3F draws but does not request a frame. Call R3F's `invalidate()` from a Canvas-bound component when the flow changes.
+
+Using the commands as Effect dependencies needs v2.13.0 or later. In v2.12.1 and earlier, every published snapshot creates new commands, so an Effect that depends on `lock` or `unlock` keeps re-running itself.
+
+See [Composing with your own code](https://github.com/YT-TechDev/r3f-interactive-flow/blob/main/docs/guides/composition.md) for complete recipes.
+
 ## FlowProvider and flow controls
 
 `FlowProvider` creates one phase machine for a known list of phases. Place it above the DOM controls, status UI, optional browser input helpers, and `<Canvas>` subtree that should share one flow state.
