@@ -149,10 +149,13 @@ export function FlowProvider<TPhase extends string>({
     };
   }, [stopClock]);
 
-  const controls = useMemo<FlowControls<TPhase>>(
+  // Keep command identity independent of the reactive snapshot, so consumers can
+  // list these functions as Effect dependencies without re-running those Effects
+  // on every published snapshot.
+  const commands = useMemo<
+    Pick<FlowControls<TPhase>, "next" | "prev" | "goTo" | "lock" | "unlock">
+  >(
     () => ({
-      ...snapshot,
-      isCoolingDown: snapshot.isCoolingDown,
       next: () => {
         const accepted = machine.next();
         requestSync();
@@ -180,7 +183,16 @@ export function FlowProvider<TPhase extends string>({
         requestSync();
       }
     }),
-    [machine, requestSync, snapshot]
+    [machine, requestSync]
+  );
+
+  const controls = useMemo<FlowControls<TPhase>>(
+    () => ({
+      ...snapshot,
+      isCoolingDown: snapshot.isCoolingDown,
+      ...commands
+    }),
+    [commands, snapshot]
   );
 
   const machineContextValue = useMemo<FlowMachineContextValue<TPhase>>(

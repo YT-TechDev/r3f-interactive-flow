@@ -1,4 +1,4 @@
-import React, { act, useContext, useRef, useState } from "react";
+import React, { act, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -2271,5 +2271,298 @@ describe("FlowProvider application-owned previous-phase evidence for non-adjacen
     });
 
     expect(latestTrace).toEqual({ source: "contact", target: "overview", direction: "prev" });
+  });
+});
+
+// Regression coverage for #516: useFlow() stays reactive, but the five commands
+// it returns must be usable as Effect dependencies without re-running those
+// Effects on every published snapshot.
+describe("FlowProvider command references", () => {
+  const commandNames = ["next", "prev", "goTo", "lock", "unlock"] as const;
+  type Commands = Pick<FlowControls<TestPhase>, (typeof commandNames)[number]>;
+
+  // Bounds a self-sustaining Effect loop so a regression fails instead of hanging.
+  const EFFECT_RUN_LIMIT = 20;
+
+  function pickCommands(controls: FlowControls<TestPhase> | undefined): Commands {
+    if (controls === undefined) {
+      throw new Error("missing controls");
+    }
+
+    const { next, prev, goTo, lock, unlock } = controls;
+
+    return { next, prev, goTo, lock, unlock };
+  }
+
+  beforeEach(() => {
+    installFrameClock();
+  });
+
+  afterEach(() => {
+    uninstallFrameClock();
+  });
+
+  it("keeps all five commands stable across snapshot updates and provider rerenders", () => {
+    const renders: FlowControls<TestPhase>[] = [];
+    const latest = () => renders.at(-1);
+    const renderProvider = () => {
+      renderInlineFlow({
+        children: <ControlsProbe onRender={(controls) => renders.push(controls)} />,
+        transition: { duration: 100, cooldown: 50 }
+      });
+    };
+
+    renderProvider();
+
+    // Every step below goes through the commands captured on the first render, so
+    // the test also proves that they keep acting on the current machine state.
+    const commands = pickCommands(latest());
+    const run = <TResult,>(command: () => TResult): TResult => {
+      let result: TResult | undefined;
+
+      act(() => {
+        result = command();
+      });
+
+      return result as TResult;
+    };
+
+    // Rejected at the first boundary, then accepted.
+    expect(run(commands.prev)).toBe(false);
+    expect(run(commands.next)).toBe(true);
+    expect(latest()).toMatchObject({ phase: "work", progress: 0, isTransitioning: true });
+
+    // Rejected during the active transition, across several transition frames.
+    expect(run(() => commands.goTo("contact"))).toBe(false);
+    advanceClock(16);
+    advanceClock(25);
+    expect(latest()?.progress).toBe(0.25);
+    advanceClock(25);
+    expect(latest()?.progress).toBe(0.5);
+
+    // Completion, cooldown rejection, and cooldown expiry.
+    advanceClock(50);
+    expect(latest()).toMatchObject({ progress: 1, isTransitioning: false, isCoolingDown: true });
+    expect(run(commands.next)).toBe(false);
+    advanceClock(50);
+    expect(latest()?.isCoolingDown).toBe(false);
+
+    // Manual lock, rejection while locked, and unlock.
+    run(commands.lock);
+    expect(latest()?.isLocked).toBe(true);
+    expect(run(commands.next)).toBe(false);
+    run(commands.unlock);
+    expect(latest()?.isLocked).toBe(false);
+
+    // An unknown target still throws.
+    expect(() => commands.goTo("missing" as TestPhase)).toThrow("Unknown phase: missing.");
+
+    // Ordinary parent rerender with fresh but equivalent configuration.
+    renderProvider();
+    expect(run(() => commands.goTo("intro"))).toBe(true);
+    expect(latest()).toMatchObject({ phase: "intro", direction: "prev", isTransitioning: true });
+
+    for (const name of commandNames) {
+      expect(new Set(renders.map((controls) => controls[name])).size, name).toBe(1);
+    }
+  });
+
+  it.each([
+    ["ordinary", false],
+    ["Strict Mode", true]
+  ] as const)(
+    "settles a declarative lock Effect with complete dependencies in %s rendering",
+    (_mode, strict) => {
+      let latestControls: FlowControls<TestPhase> | undefined;
+      let effectRuns = 0;
+
+      function DeclarativeLock({ blocked }: { blocked: boolean }) {
+        const { lock, unlock } = useFlow<TestPhase>();
+
+        useEffect(() => {
+          effectRuns += 1;
+
+          if (effectRuns > EFFECT_RUN_LIMIT) {
+            return;
+          }
+
+          if (blocked) {
+            lock();
+          } else {
+            unlock();
+          }
+        }, [blocked, lock, unlock]);
+
+        return null;
+      }
+
+      const renderBlocked = (blocked: boolean): void => {
+        const flow = (
+          <FlowProvider phases={phases} transition={{ duration: 100 }}>
+            <DeclarativeLock blocked={blocked} />
+            <ControlsProbe onRender={(controls) => (latestControls = controls)} />
+          </FlowProvider>
+        );
+
+        act(() => {
+          root?.render(strict ? <React.StrictMode>{flow}</React.StrictMode> : flow);
+        });
+      };
+
+      renderBlocked(true);
+
+      // Development Strict Mode intentionally replays the mount Effect once.
+      expect(effectRuns).toBeLessThanOrEqual(strict ? 2 : 1);
+      expect(latestControls?.isLocked).toBe(true);
+
+      const runsAfterMount = effectRuns;
+
+      renderBlocked(true);
+      expect(effectRuns).toBe(runsAfterMount);
+
+      act(() => {
+        expect(latestControls?.next()).toBe(false);
+      });
+      expect(latestControls?.phase).toBe("intro");
+
+      renderBlocked(false);
+      expect(effectRuns).toBe(runsAfterMount + 1);
+      expect(latestControls?.isLocked).toBe(false);
+
+      act(() => {
+        expect(latestControls?.next()).toBe(true);
+      });
+      expect(pendingFrameCount()).toBe(1);
+      advanceClock(16);
+      advanceClock(50);
+      advanceClock(50);
+      expect(latestControls).toMatchObject({ phase: "work", progress: 1, isTransitioning: false });
+      expect(effectRuns).toBe(runsAfterMount + 1);
+
+      renderBlocked(true);
+      expect(effectRuns).toBe(runsAfterMount + 2);
+      expect(latestControls?.isLocked).toBe(true);
+    }
+  );
+
+  it("keeps a custom input subscription and its local state through snapshot updates", () => {
+    const inputSource = new EventTarget();
+    const results: boolean[] = [];
+    let latestControls: FlowControls<TestPhase> | undefined;
+    let subscriptions = 0;
+    let cleanups = 0;
+
+    // Requests navigation on every third step, accumulating inside the Effect.
+    function CustomInput() {
+      const { next } = useFlow<TestPhase>();
+
+      useEffect(() => {
+        let steps = 0;
+        const handleStep = (): void => {
+          steps += 1;
+
+          if (steps === 3) {
+            steps = 0;
+            results.push(next());
+          }
+        };
+
+        subscriptions += 1;
+        inputSource.addEventListener("step", handleStep);
+
+        return () => {
+          cleanups += 1;
+          inputSource.removeEventListener("step", handleStep);
+        };
+      }, [next]);
+
+      return null;
+    }
+
+    const step = (): void => {
+      act(() => {
+        inputSource.dispatchEvent(new Event("step"));
+      });
+    };
+
+    renderFlow(
+      <>
+        <CustomInput />
+        <ControlsProbe onRender={(controls) => (latestControls = controls)} />
+      </>,
+      undefined,
+      { transition: { duration: 100 } }
+    );
+
+    act(() => {
+      latestControls?.next();
+    });
+    advanceClock(16);
+    step();
+    advanceClock(50);
+    step();
+    advanceClock(50);
+    expect(latestControls).toMatchObject({ phase: "work", isTransitioning: false });
+    expect(subscriptions).toBe(1);
+
+    // The steps taken during the transition still count toward this request.
+    step();
+    expect(results).toEqual([true]);
+    expect(latestControls).toMatchObject({ phase: "contact", isTransitioning: true });
+
+    step();
+    step();
+    step();
+    expect(results).toEqual([true, false]);
+    expect(subscriptions).toBe(1);
+    expect(cleanups).toBe(0);
+  });
+
+  it("creates new commands on a keyed remount", () => {
+    let latestControls: FlowControls<TestPhase> | undefined;
+    const children = <ControlsProbe onRender={(controls) => (latestControls = controls)} />;
+
+    renderInlineFlow({ providerKey: "v1", children });
+    const previousCommands = pickCommands(latestControls);
+
+    renderInlineFlow({ providerKey: "v2", children });
+    const nextCommands = pickCommands(latestControls);
+
+    for (const name of commandNames) {
+      expect(nextCommands[name], name).not.toBe(previousCommands[name]);
+    }
+  });
+
+  it("keeps commands isolated between sibling providers", () => {
+    let firstControls: FlowControls<TestPhase> | undefined;
+    let secondControls: FlowControls<TestPhase> | undefined;
+
+    act(() => {
+      root?.render(
+        <>
+          <FlowProvider phases={phases}>
+            <ControlsProbe onRender={(controls) => (firstControls = controls)} />
+          </FlowProvider>
+          <FlowProvider phases={phases}>
+            <ControlsProbe onRender={(controls) => (secondControls = controls)} />
+          </FlowProvider>
+        </>
+      );
+    });
+
+    const firstCommands = pickCommands(firstControls);
+    const secondCommands = pickCommands(secondControls);
+
+    for (const name of commandNames) {
+      expect(firstCommands[name], name).not.toBe(secondCommands[name]);
+    }
+
+    act(() => {
+      firstCommands.next();
+      secondCommands.lock();
+    });
+
+    expect(firstControls).toMatchObject({ phase: "work", isLocked: false });
+    expect(secondControls).toMatchObject({ phase: "intro", isLocked: true });
   });
 });
