@@ -263,8 +263,9 @@ function FlowMesh() {
 }
 ```
 
-Because the callback runs every frame, `progress` is always current without any
-React re-render. The library reads the same provider-owned machine on the DOM and
+Because the callback runs on every frame R3F draws, `progress` is current without
+any React re-render. With `frameloop="demand"`, R3F draws only when the scene is
+invalidated; see [Rendering on demand](#rendering-on-demand). The library reads the same provider-owned machine on the DOM and
 Canvas sides, so a DOM progress label and a Canvas mesh follow the same
 transition. They sample that machine in independent loops, though, so treat them
 as two views of one transition rather than two reads guaranteed to be identical at
@@ -299,7 +300,22 @@ scene imperatively inside its own loop. So:
 `useFlowProgress` is the right tool for DOM progress indicators. It is not the
 tool for animating a scene frame by frame — that is what `useFlowFrame` is for.
 
+## Rendering on demand
+
+`useFlowFrame` reads the flow when R3F draws a frame. It does not advance the flow
+or request a frame. With `<Canvas frameloop="demand">`, the provider clock can
+therefore complete a transition while the scene still shows the previous state.
+
+Your app requests those frames with R3F's `invalidate()`. See
+[Composing with your own code](./composition.md#rendering-on-demand) for a small
+Canvas-bound component that does this without a second clock or an idle render
+loop.
+
 ## Troubleshooting
+
+**The scene does not follow the flow with `frameloop="demand"`.** Nothing is
+requesting frames. Add the component from
+[Rendering on demand](./composition.md#rendering-on-demand).
 
 **`useFlowFrame` throws or the scene never updates.** `useFlowFrame` must be
 called from a component rendered inside `<Canvas>` and under `FlowProvider`. If
@@ -332,6 +348,8 @@ value from your `as const` phase tuple.
 
 - [Input handling](./input-handling.md) — wheel, touch, and keyboard input hooks,
   and how they respect locks and cooldowns.
+- [Composing with your own code](./composition.md) — custom input sources, lock
+  ownership, lifecycle observation, and demand rendering.
 - [Common mistakes](./common-mistakes.md) — anti-patterns to avoid and how to fix
   them.
 - [Next.js usage](./nextjs-usage.md) — safe Client Component usage in the App

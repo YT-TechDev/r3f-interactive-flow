@@ -170,6 +170,21 @@ Call `lock()` only to prevent _new_ navigation calls from being accepted.
 Active transitions and cooldowns finish on their own schedule regardless of
 lock state.
 
+## Expecting `lock()` calls to be counted
+
+The lock is one boolean for the whole provider. If a menu and a video both call
+`lock()`, the first `unlock()` releases it for both.
+
+### Mistake
+
+Calling `lock()` and `unlock()` independently from several components.
+
+### Better
+
+Let one component own the lock and derive it from every reason to block
+navigation. See
+[Locking from one or more owners](./composition.md#locking-from-one-or-more-owners).
+
 ## Conflating provider cooldown with hook-local cooldown
 
 There are two separate cooldown mechanisms. **Provider cooldown** is a
@@ -315,6 +330,21 @@ export function App() {
   );
 }
 ```
+
+## Expecting `useFlowFrame` to request frames with `frameloop="demand"`
+
+`useFlowFrame` runs only when R3F draws. With `frameloop="demand"`, a transition can
+complete without a single draw.
+
+### Mistake
+
+Switching a `<Canvas>` to `frameloop="demand"` and expecting the flow to keep the
+scene updated.
+
+### Better
+
+Call R3F's `invalidate()` from a Canvas-bound component when the flow changes. See
+[Rendering on demand](./composition.md#rendering-on-demand).
 
 ## Calling React or R3F hooks in the wrong tree
 
@@ -638,4 +668,6 @@ and templates only where those concerns belong in your app.
 - Keep browser input hooks in a DOM/input layer by default.
 - Hoist phase arrays for type inference and readability when they represent a fixed ordered tuple.
 - Avoid React state writes for per-frame values.
+- Give the provider lock one owner.
+- Request frames yourself when using `frameloop="demand"`.
 - Keep the library's role focused: predictable phase flow, not a full framework.

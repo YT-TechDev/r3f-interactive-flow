@@ -9,7 +9,9 @@
 These hooks are small browser input helpers. They are not a full gesture
 framework, router, animation system, or replacement for your app's own input
 model. Use them when a page should let common browser input move through the
-same flow phases that your buttons or other controls already use.
+same flow phases that your buttons or other controls already use. For any other
+input source, call the flow controls from your own subscription; see
+[Custom input sources](./composition.md#custom-input-sources).
 
 Visible DOM controls are the baseline operation path; wheel, touch, and keyboard hooks are optional enhancements around the same flow controls. Earlier v2.5.0 real-world usage validation confirmed representative desktop Chrome physical mouse, high-resolution trackpad, keyboard, and physical iPhone Safari touch evidence. Current bounded evidence also includes focused Node/minimal-DOM tests for deterministic hook contracts and one Vitest Browser Mode file running through a Playwright-managed headless Chromium instance for native activation, focus non-interference, prevention, repeat, and DOM ancestry. Treat this as bounded evidence, not physical-device proof, cross-browser certification, screen-reader certification, WCAG conformance, a native-scroll-feel promise, or a background-tab guarantee. For application-owned controls, focus, nested scrolling, and motion policy, see [Accessible interaction and reduced motion](./accessibility-and-reduced-motion.md).
 

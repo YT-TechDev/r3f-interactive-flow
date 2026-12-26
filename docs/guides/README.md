@@ -52,9 +52,11 @@ not public package exports.
 5. [Accessible interaction and reduced motion](./accessibility-and-reduced-motion.md) —
    application-owned visible controls, status, focus boundaries, nested scrolling,
    and motion policy.
-6. [Next.js usage](./nextjs-usage.md) — safe Client Component usage in the App
+6. [Composing with your own code](./composition.md) — custom input sources, lock
+   ownership, lifecycle observation, and demand rendering.
+7. [Next.js usage](./nextjs-usage.md) — safe Client Component usage in the App
    Router.
-7. [Common mistakes](./common-mistakes.md) — patterns to avoid and how to fix
+8. [Common mistakes](./common-mistakes.md) — patterns to avoid and how to fix
    them.
 
 ## Guides
@@ -66,6 +68,7 @@ not public package exports.
 | [React Three Fiber usage](./r3f-usage.md)                                          | `useFlowFrame`, Canvas boundaries, frame updates.                                                                     |
 | [Input handling](./input-handling.md)                                              | `useWheelInput`, `useTouchInput`, `useKeyboardInput`.                                                                 |
 | [Accessible interaction and reduced motion](./accessibility-and-reduced-motion.md) | Application-owned visible controls, phase status, focus boundaries, nested scrolling, and reduced-motion integration. |
+| [Composing with your own code](./composition.md)                                   | Custom input sources, one or more lock owners, lifecycle observation, and `frameloop="demand"`.                       |
 | [Next.js usage](./nextjs-usage.md)                                                 | Client Component boundaries in the App Router.                                                                        |
 | [Common mistakes](./common-mistakes.md)                                            | Anti-patterns and their fixes.                                                                                        |
 

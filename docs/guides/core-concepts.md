@@ -335,7 +335,10 @@ different time scales.
 and `unlock`, and the snapshot reports `isLocked`. While locked, `next`, `prev`,
 and `goTo` are ignored. Use it when a phase change must not happen right now — for
 example, during an intro sequence or a modal interaction — and release it when
-navigation should resume.
+navigation should resume. The lock is one boolean for the whole provider, and
+`lock()` calls are not counted. When several features need it, combine their
+reasons in one owner; see
+[Locking from one or more owners](./composition.md#locking-from-one-or-more-owners).
 
 ```tsx
 function GatedControls() {
@@ -514,5 +517,7 @@ Effect — see
   Canvas boundaries.
 - [Input handling](./input-handling.md) — wheel, touch, and keyboard input
   hooks, and how they respect locks and cooldowns.
+- [Composing with your own code](./composition.md) — custom input sources, lock
+  ownership, lifecycle observation, and demand rendering.
 - [Getting started](./getting-started.md) — revisit the first working flow if
   you skipped it.
