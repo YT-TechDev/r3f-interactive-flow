@@ -2566,3 +2566,276 @@ describe("FlowProvider command references", () => {
     expect(secondControls).toMatchObject({ phase: "intro", isLocked: true });
   });
 });
+
+// Regression coverage for #519. React cleans up a removed tree parent first, so a
+// descendant Effect cleanup can call a flow command after its provider was disposed.
+// It sets Effects up child first, so in a Strict Mode replay descendants also call
+// commands before their still-mounted provider has set itself up again.
+describe("FlowProvider disposal", () => {
+  type Commands = Pick<FlowControls<TestPhase>, "next" | "prev" | "goTo" | "lock" | "unlock">;
+  type CommandCallback = (commands: Commands) => void;
+
+  function EffectCommands({
+    onSetup,
+    onCleanup
+  }: {
+    onSetup?: CommandCallback;
+    onCleanup?: CommandCallback;
+  }) {
+    const { next, prev, goTo, lock, unlock } = useFlow<TestPhase>();
+
+    useEffect(() => {
+      const commands = { next, prev, goTo, lock, unlock };
+
+      onSetup?.(commands);
+
+      return () => onCleanup?.(commands);
+    }, [goTo, lock, next, onCleanup, onSetup, prev, unlock]);
+
+    return null;
+  }
+
+  function removeProvider(): void {
+    act(() => {
+      root?.render(<output data-testid="empty">empty</output>);
+    });
+  }
+
+  const unlockOnCleanup: CommandCallback = ({ unlock }) => unlock();
+
+  beforeEach(() => {
+    installFrameClock();
+  });
+
+  afterEach(() => {
+    uninstallFrameClock();
+  });
+
+  it.each([
+    [
+      "an active transition",
+      { duration: 100, cooldown: 50 },
+      [16, 40],
+      { isTransitioning: true, isCoolingDown: false }
+    ],
+    [
+      "provider cooldown",
+      { duration: 100, cooldown: 50 },
+      [16, 110],
+      { isTransitioning: false, isCoolingDown: true }
+    ],
+    [
+      "cooldown after a zero-duration navigation",
+      { duration: 0, cooldown: 50 },
+      [16, 10],
+      { isTransitioning: false, isCoolingDown: true }
+    ]
+  ] as const)(
+    "leaves no clock running when a descendant cleanup calls unlock during %s",
+    (_state, transition, frames, expectedState) => {
+      let latestControls: FlowControls<TestPhase> | undefined;
+
+      renderFlow(
+        <>
+          <ControlsProbe onRender={(controls) => (latestControls = controls)} />
+          <EffectCommands onCleanup={unlockOnCleanup} />
+        </>,
+        undefined,
+        { transition }
+      );
+
+      act(() => {
+        latestControls?.next();
+        latestControls?.lock();
+      });
+      frames.forEach(advanceClock);
+      expect(latestControls).toMatchObject({ phase: "work", isLocked: true, ...expectedState });
+      expect(pendingFrameCount()).toBe(1);
+
+      removeProvider();
+      expect(pendingFrameCount()).toBe(0);
+    }
+  );
+
+  it("leaves no clock running when a descendant cleanup navigates an idle flow", () => {
+    const navigateOnCleanup: CommandCallback = ({ next }) => {
+      next();
+    };
+
+    renderFlow(<EffectCommands onCleanup={navigateOnCleanup} />, undefined, {
+      transition: { duration: 100 }
+    });
+    expect(pendingFrameCount()).toBe(0);
+
+    removeProvider();
+    expect(pendingFrameCount()).toBe(0);
+  });
+
+  it("neither schedules frames nor publishes snapshots for commands captured before unmount", () => {
+    let commands: Commands | undefined;
+    let context: NonNullable<React.ContextType<typeof FlowMachineContext>> | undefined;
+
+    renderFlow(
+      <>
+        <ControlsProbe onRender={(controls) => (commands = controls)} />
+        <MachineProbe onRender={(value) => (context = value)} />
+      </>,
+      undefined,
+      { transition: { duration: 100, cooldown: 50 } }
+    );
+    removeProvider();
+
+    // React ignores state updates for an unmounted component without a warning.
+    // Every publication reads a machine snapshot first, so observe that read.
+    const readSnapshot = vi.spyOn(context!.machine, "getSnapshot");
+
+    act(() => {
+      commands?.next();
+      commands?.prev();
+      commands?.goTo("contact");
+      commands?.lock();
+      commands?.unlock();
+    });
+
+    expect(pendingFrameCount()).toBe(0);
+    expect(readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("keeps a remounted provider independent of the disposed one", () => {
+    let latestControls: FlowControls<TestPhase> | undefined;
+    const children = (
+      <>
+        <ControlsProbe onRender={(controls) => (latestControls = controls)} />
+        <EffectCommands onCleanup={unlockOnCleanup} />
+      </>
+    );
+    const transition = { duration: 100 };
+
+    renderInlineFlow({ providerKey: "v1", children, transition });
+    act(() => {
+      latestControls?.next();
+    });
+    advanceClock(16);
+    advanceClock(40);
+
+    const disposedNext = latestControls?.next;
+
+    renderInlineFlow({ providerKey: "v2", children, transition });
+    expect(pendingFrameCount()).toBe(0);
+    expect(latestControls).toMatchObject({ phase: "intro", isTransitioning: false });
+
+    act(() => {
+      disposedNext?.();
+      latestControls?.goTo("contact");
+    });
+    expect(pendingFrameCount()).toBe(1);
+    advanceClock(16);
+    advanceClock(100);
+    expect(latestControls).toMatchObject({ phase: "contact", progress: 1, isTransitioning: false });
+    expect(pendingFrameCount()).toBe(0);
+  });
+
+  it("still applies commands from a descendant cleanup while the provider stays mounted", () => {
+    let latestControls: FlowControls<TestPhase> | undefined;
+    const lockOnSetup: CommandCallback = ({ lock }) => lock();
+    const unlockAndNavigateOnCleanup: CommandCallback = ({ unlock, next }) => {
+      unlock();
+      next();
+    };
+    const renderChild = (isMounted: boolean): void => {
+      renderFlow(
+        <>
+          <ControlsProbe onRender={(controls) => (latestControls = controls)} />
+          {isMounted ? (
+            <EffectCommands onSetup={lockOnSetup} onCleanup={unlockAndNavigateOnCleanup} />
+          ) : null}
+        </>,
+        undefined,
+        { transition: { duration: 100 } }
+      );
+    };
+
+    renderChild(true);
+    expect(latestControls).toMatchObject({ phase: "intro", isLocked: true });
+
+    renderChild(false);
+    expect(latestControls).toMatchObject({ phase: "work", isLocked: false, isTransitioning: true });
+    expect(pendingFrameCount()).toBe(1);
+
+    // The same cleanup during a transition publishes its change and keeps one clock.
+    renderChild(true);
+    advanceClock(16);
+    advanceClock(50);
+    expect(latestControls).toMatchObject({ progress: 0.5, isLocked: true });
+    renderChild(false);
+    expect(latestControls).toMatchObject({ progress: 0.5, isLocked: false });
+    expect(pendingFrameCount()).toBe(1);
+
+    advanceClock(50);
+    expect(latestControls).toMatchObject({ phase: "work", progress: 1, isTransitioning: false });
+    expect(pendingFrameCount()).toBe(0);
+  });
+
+  describe.each([
+    ["ordinary", false],
+    ["Strict Mode", true]
+  ] as const)("with mount-time descendant commands in %s rendering", (_mode, strict) => {
+    let latestControls: FlowControls<TestPhase> | undefined;
+
+    function renderMountCommand(
+      transition: { duration: number; cooldown?: number },
+      onSetup: CommandCallback,
+      onCleanup: CommandCallback
+    ): void {
+      const flow = (
+        <FlowProvider phases={phases} transition={transition}>
+          <ControlsProbe onRender={(controls) => (latestControls = controls)} />
+          <EffectCommands onSetup={onSetup} onCleanup={onCleanup} />
+        </FlowProvider>
+      );
+
+      act(() => {
+        root?.render(strict ? <React.StrictMode>{flow}</React.StrictMode> : flow);
+      });
+    }
+
+    it("runs an accepted transition on one clock", () => {
+      renderMountCommand(
+        { duration: 100, cooldown: 50 },
+        ({ next }) => void next(),
+        unlockOnCleanup
+      );
+
+      expect(latestControls).toMatchObject({ phase: "work", progress: 0, isTransitioning: true });
+      expect(pendingFrameCount()).toBe(1);
+      advanceClock(16);
+      advanceClock(50);
+      expect(latestControls?.progress).toBe(0.5);
+      expect(pendingFrameCount()).toBe(1);
+      advanceClock(100);
+      expect(latestControls).toMatchObject({ isTransitioning: false, isCoolingDown: false });
+      expect(pendingFrameCount()).toBe(0);
+
+      removeProvider();
+      expect(pendingFrameCount()).toBe(0);
+    });
+
+    it("publishes the latest lock and phase", () => {
+      let setups = 0;
+
+      // Ends in a different state on each setup, so the replayed one must be published.
+      renderMountCommand(
+        { duration: 0 },
+        ({ lock, next }) => {
+          setups += 1;
+          next();
+          lock();
+        },
+        unlockOnCleanup
+      );
+
+      expect(setups).toBe(strict ? 2 : 1);
+      expect(latestControls).toMatchObject({ phase: strict ? "contact" : "work", isLocked: true });
+    });
+  });
+});

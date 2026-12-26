@@ -47,6 +47,11 @@ export function FlowProvider<TPhase extends string>({
   const lastFrameTimeRef = useRef<number | null>(null);
   const tickRef = useRef<(now: number) => void>(() => undefined);
 
+  // True only between this provider's Effect cleanup and a later setup. It starts
+  // false so that commands from descendant Effects, which run before the
+  // provider's own Effects on mount, are published right away.
+  const isDisposedRef = useRef(false);
+
   const stopClock = useCallback(() => {
     if (frameHandleRef.current !== null) {
       const cancelFrame = globalThis.cancelAnimationFrame;
@@ -131,23 +136,31 @@ export function FlowProvider<TPhase extends string>({
 
   // Synchronize the React snapshot at discrete lifecycle boundaries and, when a
   // navigation has left the machine settling, make sure the clock is running.
+  // Every command ends here, so a disposed provider ignores the request.
   const requestSync = useCallback(() => {
+    if (isDisposedRef.current) {
+      return;
+    }
+
     syncSnapshot();
     ensureClockRunning();
   }, [ensureClockRunning, syncSnapshot]);
 
-  useEffect(() => {
-    requestSync();
-  }, [requestSync]);
-
   // Stop the clock when this provider instance unmounts. Applying new
   // configuration intentionally means remounting FlowProvider with a new React
   // key, so stale clock work must not survive that unmount/remount boundary.
+  // Descendant cleanups can still call commands after this cleanup. When React
+  // replays Effects on a mounted provider, descendants also set up first, so
+  // clear the flag before syncing to pick up any command they just called.
   useEffect(() => {
+    isDisposedRef.current = false;
+    requestSync();
+
     return () => {
+      isDisposedRef.current = true;
       stopClock();
     };
-  }, [stopClock]);
+  }, [requestSync, stopClock]);
 
   // Keep command identity independent of the reactive snapshot, so consumers can
   // list these functions as Effect dependencies without re-running those Effects
