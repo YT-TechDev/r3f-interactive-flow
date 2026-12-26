@@ -192,9 +192,8 @@ When the reasons live in one place, combine them there:
   `blocked` instead of mounting and unmounting it.
 - Do not call `lock()` or `unlock()` anywhere else. Every reason to lock has to go
   through this component.
-- Do not call `unlock()` from the Effect's cleanup. That cleanup also runs when the
-  whole provider unmounts, and flow commands must not be called at that point. A
-  new provider always starts unlocked.
+- The Effect needs no cleanup that calls `unlock()`. The lock ends with its
+  provider, and a new provider always starts unlocked.
 - The lock applies when the Effect runs, after React commits the change. A request
   made before that can still be accepted.
 
