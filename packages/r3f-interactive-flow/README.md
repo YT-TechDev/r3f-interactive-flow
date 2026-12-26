@@ -4,7 +4,7 @@
 
 It helps an app describe a known list of phases, move between those phases with `next`, `prev`, and `goTo`, read transition progress from DOM/UI, connect optional browser input hooks, and bridge the same flow state into Canvas-bound frame updates with `useFlowFrame`.
 
-This README describes the current stable public API for r3f-interactive-flow. For release history, see CHANGELOG.md.
+This README describes the current stable public API for r3f-interactive-flow. For a compact reference of what you can rely on in the public API and what the package does not provide, written for developers and coding agents, see the [integration contract](https://github.com/YT-TechDev/r3f-interactive-flow/blob/main/docs/guides/integration-contract.md). For release history, see CHANGELOG.md.
 
 ## Mental model
 
