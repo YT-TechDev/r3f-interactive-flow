@@ -41,6 +41,10 @@ not public package exports.
 
 ## Recommended reading order
 
+If you already know the library or are a coding agent, read the
+[Integration contract](./integration-contract.md) first. It states the rules of the
+public API on one page and links to the guides below.
+
 1. [Getting started](./getting-started.md) — install the package and render a
    first working flow.
 2. [Core concepts](./core-concepts.md) — phases, transitions, progress, and the
@@ -63,6 +67,7 @@ not public package exports.
 
 | Guide                                                                              | Covers                                                                                                                |
 | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [Integration contract](./integration-contract.md)                                  | Public exports, essential rules, version differences, and what the package does not provide.                          |
 | [Getting started](./getting-started.md)                                            | Install, peer dependencies, first phase flow.                                                                         |
 | [Core concepts](./core-concepts.md)                                                | Phases, transitions, progress, locks, cooldowns, reduced-motion ownership.                                            |
 | [React Three Fiber usage](./r3f-usage.md)                                          | `useFlowFrame`, Canvas boundaries, frame updates.                                                                     |
