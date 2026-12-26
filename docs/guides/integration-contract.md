@@ -188,11 +188,18 @@ paths:
 - source, target, or previous phase fields, a rejection reason, or the remaining
   cooldown time
 - `canNext`-style checks, navigation guards, or a request queue
+- per-request or destination-specific duration, cooldown, or easing. `byPhase`
+  uses the phase you leave
 - a way to cancel, pause, or seek a transition
 - a `lockDuringTransition` option. A running transition already rejects requests
 - animation timelines, camera presets, visual effects, or a gesture system
 - router integration or Server Component support
 - rendered controls, focus management, or reduced-motion detection
+
+Do not add hidden phases just to vary timing. `next()` and `prev()` can reach
+every phase in the list, including through keyboard input. If only the visual
+timing needs to vary, handle it in your scene code. This does not change the
+provider's transition duration or cooldown.
 
 Most of these are application code. For example, you can
 [track the previous phase](./core-concepts.md#application-owned-previous-phase-tracking)
