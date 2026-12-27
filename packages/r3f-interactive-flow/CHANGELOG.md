@@ -1,5 +1,50 @@
 # r3f-interactive-flow
 
+## 2.13.0
+
+### Check your Effects before upgrading
+
+`useFlow()` now keeps `next`, `prev`, `goTo`, `lock`, and `unlock` stable while
+the same provider stays mounted. This prevents repeated subscriptions and
+lock Effects that trigger themselves. The returned object still changes with
+each snapshot.
+
+An autoplay timer with only `[next]` as its dependencies now advances once.
+An interval may also change cadence. Depend on the state that should restart
+the timer. This example waits 500 ms after the flow becomes idle and works
+with both 2.12.1 and 2.13.0, including zero-duration transitions.
+
+```tsx
+import { useEffect } from "react";
+import { useFlow } from "r3f-interactive-flow";
+
+function Autoplay() {
+  const { phase, isTransitioning, isCoolingDown, isLocked, next } = useFlow();
+
+  useEffect(() => {
+    if (isTransitioning || isCoolingDown || isLocked) return;
+
+    const timer = setTimeout(next, 500);
+    return () => clearTimeout(timer);
+  }, [phase, isTransitioning, isCoolingDown, isLocked, next]);
+
+  return null;
+}
+```
+
+### Provider cleanup
+
+- Commands called after provider cleanup no longer restart its clock. Keep
+  canceling timers and subscriptions on unmount.
+- If React hides a provider inside `<Activity>`, its clock pauses. A transition
+  requested while hidden may wait until the provider is visible again.
+
+### Documentation
+
+The integration contract and composition guide cover custom inputs, lock
+ownership, lifecycle observation, and demand rendering. Public exports,
+type signatures, and peer dependency ranges are unchanged.
+
 ## 2.12.1
 
 `r3f-interactive-flow@2.12.1` is a backward-compatible maintenance release

@@ -7,8 +7,7 @@ guides explain the reasons and contain complete examples.
 
 ## Versions
 
-This page describes v2.13.0, which was unreleased when it was written. The latest
-published version was v2.12.1, and it behaves the same except for two points:
+Check these behavior changes when upgrading from v2.12.1 to v2.13.0:
 
 | Behavior                                                      | v2.12.1                                                                 | v2.13.0                                                       |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------- |
