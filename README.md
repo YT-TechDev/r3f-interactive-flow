@@ -8,6 +8,14 @@ This README describes the current stable public API for r3f-interactive-flow. Fo
 
 For step-by-step usage guides aimed at users and AI coding agents, see [docs/guides/README.md](docs/guides/README.md). For a compact reference of what you can rely on in the public API and what the package does not provide, see the [integration contract](docs/guides/integration-contract.md). For complete package usage, see [packages/r3f-interactive-flow/README.md](packages/r3f-interactive-flow/README.md).
 
+## Upgrading to v2.13.0
+
+`useFlow()` keeps `next`, `prev`, `goTo`, `lock`, and `unlock` stable while the same provider stays mounted. Effects can depend on these commands without resubscribing on each frame.
+
+**Check autoplay timers.** An Effect that schedules `setTimeout(next, delay)` with only `[next]` now advances once. See the [autoplay migration example](docs/guides/composition.md#upgrading-autoplay-to-v2130) for zero-duration transitions, cooldowns, and locks.
+
+Clean up subscriptions and timers on unmount. Commands can no longer restart a disposed provider's clock. A provider inside a hidden React `<Activity>` pauses its clock until it becomes visible again.
+
 ## What it provides
 
 - phase-based flow state for a known list of phases

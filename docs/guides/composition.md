@@ -32,6 +32,35 @@ In every version, the object returned by `useFlow()` changes with each snapshot.
 Destructure the commands you need and depend on those, not on the whole object.
 Remounting the provider with a new `key` creates a new machine and new commands.
 
+## Upgrading autoplay to v2.13.0
+
+An Effect that schedules `setTimeout(next, 500)` with only `[next]` advances
+once in v2.13.0. To advance repeatedly, start a new timer when the flow is
+idle. Include `phase` so that instant transitions also restart the timer.
+This pattern works in both v2.12.1 and v2.13.0.
+
+```tsx
+import { useEffect } from "react";
+import { useFlow } from "r3f-interactive-flow";
+
+function Autoplay() {
+  const { phase, isTransitioning, isCoolingDown, isLocked, next } = useFlow();
+
+  useEffect(() => {
+    if (isTransitioning || isCoolingDown || isLocked) return;
+
+    const timer = setTimeout(next, 500);
+    return () => clearTimeout(timer);
+  }, [phase, isTransitioning, isCoolingDown, isLocked, next]);
+
+  return null;
+}
+```
+
+At the last phase, `next()` returns `false` and autoplay stops. If you use
+`setInterval` instead, a stable `next` keeps the interval on its original
+schedule, so a tick can fall during a transition or cooldown and be rejected.
+
 ## Custom input sources
 
 Use the built-in hooks for wheel, touch, and mapped keys. For any other source,
