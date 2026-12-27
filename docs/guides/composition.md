@@ -19,10 +19,9 @@ type Phase = (typeof phases)[number];
 
 ## Version requirement
 
-The input and locking recipes need v2.13.0 or later, which was unreleased when
-this guide was written. From that version on, `next`, `prev`, `goTo`, `lock`, and
-`unlock` keep the same identity while their `FlowProvider` stays mounted, so you
-can list them as Effect dependencies.
+The input and locking recipes need v2.13.0 or later. The commands `next`, `prev`,
+`goTo`, `lock`, and `unlock` keep the same identity while their `FlowProvider`
+stays mounted, so you can list them as Effect dependencies.
 
 In v2.12.1 and earlier, every published snapshot creates new commands. An Effect
 that depends on `lock` or `unlock` keeps re-running itself, and an input Effect
